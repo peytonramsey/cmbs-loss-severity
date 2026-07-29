@@ -1,0 +1,362 @@
+# Machine Learning Analyst Technical Assignment
+
+**Instructions:** This task is akin to the kind of analysis and problem solving that the team performs. The problem has two parts, where the first part is focused on data exploration and the second is focused on modeling. Both parts of the problem are partially open-ended and you are asked to draw conclusions from a sample of provided real-world data.
+
+Solutions will only be reviewed if the following 4 files are returned:
+
+- `part1.txt` or `part1.docx`: A written response to Part 1.
+- `part1.ipynb`: Jupyter notebook that contains code, graphs, and other outputs for Part 1.
+- `part2.txt` or `part2.docx`: A written response to Part 2.
+- `part2.py` or `part2.ipynb`: A python or Jupyter notebook that contains code, graphs, and other outputs for Part 2.
+
+You may use any online and physical resources, documentation, texts, notes, etc. to work on this problem, with the exception of asking others to complete the work on your behalf, which is prohibited.
+Please ensure your code is readable and runs correctly, but documentation of any specific kind is not required.
+
+**Problem Statement:**
+
+When financing the purchase of a commercial property, such as an office building or shopping center, a borrower typically takes out a 10-year loan. These loans are often packaged into bonds, which can be traded on the market. The performance of these bonds is closely tied to the repayment of the underlying loans and therefore to the financial success of the operation of the property. If a property's rental income falls below expectations, the borrower might struggle to make timely loan payments and eventually default on the loan.
+
+As with most asset-backed loans, if the borrower defaults, the lender may repossess the property and sell it to recover losses. However, the sale price can sometimes be lower than the outstanding loan balance. For example, if a borrower owes $200 million but the property's value has dropped to $150 million, the lender faces a $50 million shortfall. This loss amount is referred to as severity.
+
+This is a well-known risk in trading commercial mortgage-backed securities. Since the losses on the loans can translate to investment losses on the corresponding bonds, it is important to be able to assess these risks when making trading decisions.
+
+**Data:** You will find three attached csv files, with the following columns:
+
+*property_data.csv:* This file contains property-level attributes
+
+- `propname`: property identifier
+- `cssaproptype`: shorthand notation for property type
+- `proptype`: longhand property type
+- `proptypelong`: detailed property type
+- `state`: US state of the building
+- `msa_category`: location of building grouped by metropolitan statistical area (MSA)
+- `year_built`: year building was constructed
+- `sqft`: size of building in sqft
+
+*loan_data.csv:* This file contains information about the loan and property related information collected by the loan originators. Note that one property can be split across multiple loans.
+
+- `loan_id`: loan identifier
+- `propname`: property identifier
+- `orig_date`: date the loan originated or began
+- `end_date`: end date of loan
+- `loan_size_mm`: size of loan in millions of dollars
+- `occ_at_orig`: occupancy rate, or fraction of leasable square footage that was leased, when the loan was originated
+- `occ`: most recently updated occupancy rate
+- `ltv`: loan-to-value ratio, or the amount of the loan divided by the market value of the building
+- `noi_at_orig`: income of the property (e.g. from leases) when loan was originated
+- `noi`: most recently updated income
+- `is_30d`: 1 if loan is 30 days delinquent (i.e. missed a mortgage payment)
+- `is_90d`:  1 if loan is 90 days delinquent (i.e. missed several mortgage payments)
+- `severity`: the severity of the loan as a percent value (between zero and one)
+
+*predictions.csv:* This file contains 1,000 loans with the same feature set as loan_data.csv. There is also information about these properties in property_data.csv. You will notice that the severity column is empty.
+
+**Part 1: Offices are in Distress?**
+
+In recent years, office buildings have been thought to be faring worse than other types of commercial property because of increased remote and hybrid/flexible working patterns, which reduce firms’ demand for office space.  A portfolio manager comes to you with the hypothesis that this is reflected in office buildings having higher severities, since lower demand for office space results in a combination of higher vacancies and lower rents, both of which weigh negatively on the performance of a bond.
+
+There are essentially two types of commercial buildings that contain offices: 
+
+1.	single-purpose office buildings, and 
+
+2.	mixed unit properties, where a proportion of the property is office space.
+
+Properties of type (2) include buildings like the Prudential Center, which contains both offices and a retail shopping center.
+
+There are also mixed unit properties which contain no offices, for example a building that has an apartment building on top of a hotel. Finally, there are single-purpose non-office properties, like a warehouse or a shopping mall.
+
+In order to assess the portfolio manager’s hypothesis:
+
+1.	Read in the two data files and merge them appropriately
+
+```{python}
+# load libraries 
+import pandas as pd
+
+# load data
+property_data = pd.read_csv('property_data.csv')
+loan_data = pd.read_csv('loan_data.csv')
+
+# view df's
+property_data.sample(5)
+loan_data.sample(5)
+
+# left join for merged df
+merged = loan_data.merge(property_data, on = 'propname', how = 'left')
+merged.head()
+
+# ensuring only 'severity' values between 0 and 1 are used
+merged = merged[(merged.severity >= 0) & (merged.severity <= 1)]
+
+```
+
+2.	Compute the average severities for office, mixed-unit with office, and non-office
+
+```{python}
+# see unique values in cssa
+merged.cssaproptype.unique()
+merged.proptype.unique()
+merged.proptypelong.unique()
+
+# create groups
+
+# office okay to just pull shorthand
+office = merged[merged.cssaproptype == 'OF']
+
+# mixed-unit needs long to ensure the 'MU' shorthand grabs MU with office
+mixed_unit = merged[
+    (merged.cssaproptype == 'MU') &
+    (merged.proptypelong.str.contains('office', case = False, na = False))
+]
+
+# anything else is non-office
+non_office = merged.drop(index=office.index.union(mixed_unit.index))
+
+# fact check that the groups are correct
+
+office.cssaproptype.unique()
+mixed_unit.cssaproptype.unique()
+non_office.cssaproptype.unique()
+
+office.proptypelong.unique()
+mixed_unit.proptypelong.unique()
+
+# compute average severity by group
+office_mean = office.severity.mean()
+print(f'office mean severity: {office_mean:.4f}')
+
+mixed_mean = mixed_unit.severity.mean()
+print(f'mixed mean severity: {mixed_mean:.4f}')
+
+non_office_mean = non_office.severity.mean()
+print(f'non-office mean severity: {non_office_mean:.4f}')
+```
+
+3.	Create one plot, table, or graph that illustrates these results
+
+```{python}
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+order = merged.groupby('group')['severity'].mean().sort_values(ascending=False).index.tolist()
+
+fig, ax = plt.subplots()
+sns.barplot(data = merged, x = 'group', y = 'severity', order = order, errorbar = ('ci', 95), ax = ax)
+
+ax.bar_label(ax.containers[0], fmt = '%.3f')
+
+ax.set_title('Average Loan Severity by Property Type')
+ax.set_xlabel('')
+ax.set_ylabel('Average Severity')
+plt.tight_layout()
+plt.show()
+
+```
+
+4.	Briefly answer:
+    a.	Do you agree with the portfolio manager’s hypothesis that offices appear more distressed?
+
+    Yes, I agree with the portfolio manager's hypothesis that offices appear more distressed, because the plot clearly shows that offices and buildings containing offices have a higher average severity per loan. The Office group has an average severity of 10.1%, which is higher than non-office properties average severity of 5.8% and mixed-use properties average severity of 7.75% . Mixed-use properties are roughly 23% lower than office, but their confidence interval is noticeably wider than either office or non-office, likely because this category groups together many different combinations of property types (office plus retail, office plus residential, etc), which introduces more variation in the underlying severity values. Non-office properties show the lowest average severity at 5.8%, with a tight confidence interval, but since this category is itself a mix of very different asset types (warehouses, hotels, malls, apartments), the narrow interval reflects a large, stable sample size rather than uniform behavior across all non-office property types.
+
+    b.	What might explain your findings?
+
+    What explains these findings is that reduced office demand, driven by remote and hybrid work, leads to lower occupancy and therefore lower net operating income for office buildings. Lower income reduces the property's market value, which widens the gap between the outstanding loan balance and the sale price, which is what severity measures. Mixed-use properties show about 23% lower severity than pure office because incorporating a secondary stream of income, like retail or residential, partially offsets the drop in office-driven revenue, cushioning the property's overall value decline. Non-office properties show the lowest severity overall, but this category includes a wide range of asset types (residential, warehouse, hotel, retail) with different demand drivers, so its stability likely comes from residential and industrial assets having steadier, more consistent income than office space. This heterogeneity is worth flagging as a limitation because "non-office" isn't a single class the way "office" is and one property type could be pulling the others up or down.
+
+Include your data analysis in your python script/notebook, including the code to generate any specific numbers or figures you reference. The written response to these questions should be included in part1.txt/.docx and reference your code outputs.
+
+**Part 2: Modeling Loss**
+
+The portfolio manager asks you to go a step further and try to predict severity. A natural model to begin with is simple linear regression. Unfortunately, we’ll see that a linear regression may not be the appropriate model to address this question.
+
+Using the data, set up and run a linear regression, using a subset of the features you consider reasonable, to predict the severity values. Take notice that some of the features, such as property type, are not numeric by default and others may have missing or unreasonable values.
+
+For each feature you include, write one sentence explaining your reasoning for why it should be included. If you also decide to construct new features from the data, create interaction terms, categorify existing features, or fill missing values, these choices should also be explained.
+
+The code for your linear regression should print the r^2 value and the mean squared error of the regression-predicted severity versus the true severity. It should also produce a scatter plot where the x-axis represents the true severity and the y-axis represents the regression-predicted severity.
+
+In your part2.txt, please include the following
+
+1.	The list of features you used and your reasoning for including each of those features.
+
+`ltv`: loan-to-value ratio is repeatedly cited as one of the most significant indicators tied to default and loss severity, since a higher LTV means less equity cushion if the property value drops
+
+`occ`: (current occupancy): occupancy directly drives rental income, and falling occupancy is the mechanism research ties to both default and severity, since it reduces NOI and property value
+
+`noi`: (current NOI): net operating income is the cash flow that services the debt, so a property whose NOI has deteriorated is more likely to show high severity if it defaults
+
+`cssaproptype`: property type captures structural differences in demand stability (office vs residential vs retail)
+
+`year_built`: building age can proxy for functional obsolescence, since older buildings may struggle more to retain tenants
+
+engineered features maybe:
+
+`occ_change`: occ minus occ_at_orig, capturing how much occupancy has deteriorated since the loan began, which is arguably a more direct distress signal than either value alone.
+
+`noi_change` or `noi_growth`: noi minus noi_at_orig (or the percent change), capturing income deterioration over the loan's life, tied directly to the FDIC finding that CRE loans default when NOI falls below debt service costs. Use percentage not raw dollars. 
+
+`is_office_flag` or `is_mixed_office_flag`: binary indicators from your Part 1 categorization logic (office, mixed-with-office, non-office), letting the regression directly test the portfolio manager's hypothesis as a feature.
+
+`loan_age`: end_date minus orig_date, or time elapsed since origination, since longer-seasoned loans have had more time for property fundamentals to shift, which could correlate with severity
+
+```{python}
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import r2_score, mean_squared_error
+import statsmodels.api as sm
+
+model_df = merged.copy()
+
+# engineering features 
+model_df['occ_change'] = model_df['occ'] - model_df['occ_at_orig']
+model_df['noi_change_pct'] = (model_df['noi'] - model_df['noi_at_orig']) / model_df['noi_at_orig']
+model_df['loan_age_days'] = (pd.to_datetime(model_df['end_date']) - pd.to_datetime(model_df['orig_date'])).dt.days
+
+# selecting numeric features to use in regression
+numeric_features = ['ltv', 'occ', 'year_built', 'occ_change', 'noi_change_pct', 'loan_age_days']
+
+# fill missing values with column median
+for col in numeric_features:
+    model_df[col] = model_df[col].fillna(model_df[col].median())
+
+# one-hot encode groups
+group_dummies = pd.get_dummies(model_df['group'])[['Office', 'Mixed-Use w/ Office']]
+
+# create feature matrix x and target vector y
+x = pd.concat([model_df[numeric_features], group_dummies], axis = 1)
+y = model_df['severity']
+
+# split to test and train with 80/20 split
+x_train, x_test, y_train, y_test = train_test_split(x, y, test_size = 0.2, random_state = 42)
+
+# fit linear regression model
+model = LinearRegression()
+model.fit(x_train, y_train)
+
+# get preds on test set
+y_pred = model.predict(x_test)
+
+# compute r^2 and mse
+r2 = r2_score(y_test, y_pred)
+print(f'R^2: {r2:.4f}')
+
+mse = mean_squared_error(y_test, y_pred)
+print(f'MSE: {mse:.4f}')
+
+x_train_const = sm.add_constant(x_train)
+sm_model = sm.OLS(y_train, x_train_const)
+sm_result = sm_model.fit()
+print(sm_result.pvalues.apply(lambda p: f'{p:.4e}'))
+
+# create scatter plot
+fig, ax = plt.subplots()
+ax.scatter(y_test, y_pred, alpha = 0.3, s = 10)
+ax.plot([0, 1], [0, 1], color = 'gray', linestyle = '--', label = 'perfect prediction')
+ax.set_xlabel('True Severity')
+ax.set_ylabel('Predicted Severity')
+ax.set_title('Linear Regression: Predicted vs. True Severity')
+ax.legend()
+plt.tight_layout()
+plt.show()
+
+```
+
+2.	A 1-2 sentence summary of your r^2, mean squared error, and scatter plot.
+
+The R-squared value is indicating a weak fit overall due to a value of 13.5% explaining the variation in severity. The MSE value suggests the model's predictions deviate from the true severity by a wide margin on average, and the scatter plot confirms this by visualizing a heavy skew of true severity values toward 0, in which the model is predicting close to the mean and not fully leveraging the features.
+
+3.	A 3-5 sentence answer to the question "Why do you believe the linear regression performs so poorly?"
+
+Linear regression is performing poorly because severity behaves nonlinearly, usually clustered at zero with a few big spikes, and linear regression isn't built to handle that kind of skewed pattern. It also doesn't understand that severity can never go below 0 or above 1, so it can predict values outside of that valid range. Also, some features like low occupancy combined with high LTV, may interact in ways the model doesn't capture, since it only accounts for each feature's effect separately rather than how they work together. 
+
+4.	2-3 sentences suggesting an approach to modeling that would avoid the biggest issue(s) you noticed and a justification for why you think your suggested approach might avoid the problems that the ordinary linear regression does. 
+
+A new method to try would be XGBoost, since it can capture non-linear interactions and thresholds between features without needing them specified manually. It also stays much closer to severity's bounded 0 to 1 range than linear regression. The tradeoff is that XGBoost loses the clean interpretability of linear regression coefficients, though we can use feature importance scores to understand which variables are driving the model.
+
+5.	If you have time, you are welcome to experiment with an implementation of your proposed model. If you do this, please include your code at the end of your part2.py/ipynb file. The predictions.csv file contains out-of-sample data and a blank severity column you can try your data processing and model on.
+
+```{python}
+from xgboost import XGBRegressor
+
+# select features to use
+numeric_features = ['ltv', 'occ', 'year_built', 'occ_change', 'noi_change_pct', 'loan_age_days', 'loan_size_mm', 'noi_at_orig', 'occ_at_orig']
+
+# fill missing vals with median
+medians = model_df[numeric_features].median()
+for col in numeric_features:
+    model_df[col] = model_df[col].fillna(medians[col])
+
+# use msa as a categorical feature
+msa_dummies = pd.get_dummies(model_df['msa_category'], prefix = 'msa')
+x = pd.concat([model_df[numeric_features], group_dummies, msa_dummies], axis = 1)
+
+# split and train 80/20
+x_train, x_test, y_train, y_test = train_test_split(x, y, test_size = 0.2, random_state = 42)
+
+# tune xgboost
+xgb_model = XGBRegressor(n_estimators = 200, max_depth = 4, learning_rate = 0.05, random_state = 42)
+xgb_model.fit(x_train, y_train)
+xgb_pred = xgb_model.predict(x_test)
+
+# print r^2 and mse
+print(f'XGBoost R^2: {r2_score(y_test, xgb_pred):.4f}')
+print(f'XGBoost MSE: {mean_squared_error(y_test, xgb_pred):.4f}')
+
+# create scatter plot
+fig, ax = plt.subplots()
+ax.scatter(y_test, xgb_pred, alpha=0.3, s=10)
+ax.plot([0, 1], [0, 1], color='gray', linestyle='--', label='perfect prediction')
+ax.set_xlabel('True Severity')
+ax.set_ylabel('Predicted Severity (XGBoost)')
+ax.set_title('XGBoost: Predicted vs. True Severity')
+ax.legend()
+plt.tight_layout()
+plt.show()
+
+# does adding is_30d/is_90d close the R^2 gap?
+delinquency_flags = merged[['is_30d', 'is_90d']].astype(int)
+x_robust = pd.concat([x, delinquency_flags], axis = 1)
+x_train_r, x_test_r, y_train_r, y_test_r = train_test_split(x_robust, y, test_size = 0.2, random_state = 42)
+
+xgb_robust = XGBRegressor(n_estimators = 200, max_depth = 4, learning_rate = 0.05, random_state = 42)
+xgb_robust.fit(x_train_r, y_train_r)
+robust_pred = xgb_robust.predict(x_test_r)
+
+print(f'R-squared using delinquency flags: {r2_score(y_test_r, robust_pred):.4f}')
+```
+
+```{python}
+# make predictions
+predictions = pd.read_csv('predictions.csv')
+
+# merge with property data
+predictions = predictions.merge(property_data, on = 'propname', how = 'left')
+
+# create group feature
+predictions['group'] = 'Non-Office'
+predictions.loc[predictions.cssaproptype == 'OF', 'group'] = 'Office'
+mixed_mask = (predictions.cssaproptype == 'MU') & predictions.proptypelong.str.contains('office', case = False, na = False)
+predictions.loc[mixed_mask, 'group'] = 'Mixed-Use w/ Office'
+
+# engineered features
+predictions['occ_change'] = predictions['occ'] - predictions['occ_at_orig']
+predictions['noi_change_pct'] = (predictions['noi'] - predictions['noi_at_orig']) / predictions['noi_at_orig']
+predictions['loan_age_days'] = (pd.to_datetime(predictions['end_date']) - pd.to_datetime(predictions['orig_date'])).dt.days
+
+for col in numeric_features:
+    predictions[col] = predictions[col].fillna(medians[col])
+
+#dummies
+pred_group_dummies = pd.get_dummies(predictions['group'])
+pred_msa_dummies = pd.get_dummies(predictions['msa_category'], prefix = 'msa')
+
+# match training columns exactly
+x_predictions = pd.concat([predictions[numeric_features], pred_group_dummies, pred_msa_dummies], axis = 1)
+x_predictions = x_predictions.reindex(columns = x.columns, fill_value = 0)
+
+# make predictions
+predictions['severity_pred'] = xgb_model.predict(x_predictions)
+
+# print 
+predictions[['loan_id', 'severity_pred']].head()
+
+```

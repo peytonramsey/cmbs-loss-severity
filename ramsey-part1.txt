@@ -1,0 +1,15 @@
+# Responses for Part 1
+
+## 4. Briefly answer:
+
+### a. Do you agree with the portfolio manager's hypothesis that offices appear more distressed?
+
+Yes, I agree with the portfolio manager's hypothesis that offices appear more distressed, because the plot clearly shows that offices and buildings containing offices have a higher average severity per loan. The Office group has an average severity of 10.1%, which is higher than non-office properties' average severity of 5.8% and mixed-use properties' average severity of 7.75%. Mixed-use properties are roughly 23% lower than office, but their confidence interval is noticeably wider than either office or non-office. Sample sizes are Office n=6,880, Mixed-Use w/ Office n=920, and Non-Office n=31,791, so the wider interval on Mixed-Use mainly reflects its much smaller sample rather than materially different variance in severity. Non-office properties show the lowest average severity at 5.8%, with a tight confidence interval, but since this category is itself a mix of very different asset types (warehouses, hotels, malls, apartments), the narrow interval reflects a large, stable sample size rather than uniform behavior across all non-office property types.
+
+Two things worth noting, property type classification relies on `cssaproptype` and `proptypelong`, because a small number of properties tagged as single-purpose office or industrial actually have compound names suggesting mixed use. Averages are also computed at the loan level, which slightly overweights properties with multiple loans.
+
+### b. What might explain your findings?
+
+What explains these findings is that reduced office demand, driven by remote and hybrid work, leads to lower occupancy and therefore lower net operating income for office buildings. Lower income reduces the property's market value, which widens the gap between the outstanding loan balance and the sale price, which is what severity measures. Mixed-use properties show about 23% lower severity than pure office because incorporating a secondary stream of income, like retail or residential, partially offsets the drop in office-driven revenue, cushioning the property's overall value decline. Non-office properties show the lowest severity overall, but this category includes a wide range of asset types (residential, warehouse, hotel, retail) with different demand drivers, so its stability likely comes from residential and industrial assets having steadier, more consistent income than office space. This heterogeneity is worth flagging as a limitation because "non-office" isn't a single class the way "office" is and one property type could be pulling the others up or down.
+
+
