@@ -1,0 +1,11 @@
+# Analysis and figures
+pandas>=2.0
+numpy>=1.24
+matplotlib>=3.7
+seaborn>=0.13
+
+# Modeling notebook (02-severity-modeling.ipynb)
+scikit-learn>=1.3
+xgboost>=2.0
+statsmodels>=0.14
+jupyter>=1.0
